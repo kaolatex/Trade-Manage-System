@@ -31,7 +31,6 @@ import { cn } from '@/lib/utils';
 
 const SESSION_PIN_KEY = 'tms_session_pin_unlocked_v2';
 const USER_PIN_STORAGE_KEY = 'tms_user_custom_pin_v2';
-const DEFAULT_PIN = '120851';
 const AUTO_LOCK_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
 
 interface SecurityContextValue {
@@ -42,7 +41,7 @@ interface SecurityContextValue {
   lock: () => void;
   signOut: () => Promise<void>;
   changePin: (newPin: string) => void;
-  verifyCurrentPin: (pin: string) => boolean;
+  verifyCurrentPin: (pin: string) => Promise<boolean>;
   openChangePinModal: () => void;
 }
 
@@ -51,11 +50,11 @@ const SecurityContext = createContext<SecurityContextValue>({
   session: null,
   isAuthLoading: true,
   isPinUnlocked: false,
-  lock: () => {},
-  signOut: async () => {},
-  changePin: () => {},
-  verifyCurrentPin: () => false,
-  openChangePinModal: () => {},
+  lock: () => { },
+  signOut: async () => { },
+  changePin: () => { },
+  verifyCurrentPin: async () => false,
+  openChangePinModal: () => { },
 });
 
 export const useSecurity = () => useContext(SecurityContext);
@@ -86,6 +85,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [isPinUnlocked, setIsPinUnlocked] = useState<boolean | null>(null);
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState(false);
+  const [pinConfigError, setPinConfigError] = useState(false);
+  const [isVerifyingPin, setIsVerifyingPin] = useState(false);
   const [isChangePinModalOpen, setIsChangePinModalOpen] = useState(false);
 
   // 15-Minute Inactivity Timer Ref
@@ -145,18 +146,46 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   // --------------------------------------------------------------------------
-  // 3. PIN Verification & Management
+  // 3. PIN Verification & Management (Server-verified via TMS_QUICK_PIN)
   // --------------------------------------------------------------------------
-  const getStoredPin = useCallback((): string => {
-    if (typeof window === 'undefined') return DEFAULT_PIN;
-    return localStorage.getItem(USER_PIN_STORAGE_KEY) || DEFAULT_PIN;
+  const getCustomStoredPin = useCallback((): string | null => {
+    if (typeof window === 'undefined') return null;
+    const saved = localStorage.getItem(USER_PIN_STORAGE_KEY);
+    return saved && /^\d{6}$/.test(saved) ? saved : null;
   }, []);
 
   const verifyCurrentPin = useCallback(
-    (inputPin: string): boolean => {
-      return inputPin === getStoredPin();
+    async (inputPin: string): Promise<boolean> => {
+      if (!/^\d{6}$/.test(inputPin)) return false;
+
+      // If the user explicitly set a device-local custom PIN, check it first
+      const customPin = getCustomStoredPin();
+      if (customPin) {
+        return inputPin === customPin;
+      }
+
+      // Otherwise verify against server-side TMS_QUICK_PIN (never exposed to browser)
+      try {
+        const res = await fetch('/api/auth/verify-pin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: inputPin }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          configured?: boolean;
+        };
+        if (res.status === 503 || data.configured === false) {
+          setPinConfigError(true);
+          return false;
+        }
+        setPinConfigError(false);
+        return res.ok && data.ok === true;
+      } catch {
+        return false;
+      }
     },
-    [getStoredPin],
+    [getCustomStoredPin],
   );
 
   const changePin = useCallback((newPin: string) => {
@@ -226,31 +255,35 @@ export function AuthGate({ children }: { children: ReactNode }) {
   // --------------------------------------------------------------------------
   const handleDigit = useCallback(
     (digit: string) => {
-      if (pin.length >= 6) return;
+      if (pin.length >= 6 || isVerifyingPin) return;
       const nextPin = pin + digit;
       setPin(nextPin);
       setPinError(false);
+      setPinConfigError(false);
 
       if (nextPin.length === 6) {
-        const targetPin = getStoredPin();
-        if (nextPin === targetPin) {
-          if (typeof window !== 'undefined') {
-            sessionStorage.setItem(SESSION_PIN_KEY, 'true');
+        setIsVerifyingPin(true);
+        void verifyCurrentPin(nextPin).then((isValid) => {
+          setIsVerifyingPin(false);
+          if (isValid) {
+            if (typeof window !== 'undefined') {
+              sessionStorage.setItem(SESSION_PIN_KEY, 'true');
+            }
+            setTimeout(() => {
+              setIsPinUnlocked(true);
+              setPin('');
+            }, 150);
+          } else {
+            setPinError(true);
+            setTimeout(() => {
+              setPin('');
+              setPinError(false);
+            }, 700);
           }
-          setTimeout(() => {
-            setIsPinUnlocked(true);
-            setPin('');
-          }, 150);
-        } else {
-          setPinError(true);
-          setTimeout(() => {
-            setPin('');
-            setPinError(false);
-          }, 700);
-        }
+        });
       }
     },
-    [pin, getStoredPin],
+    [pin, isVerifyingPin, verifyCurrentPin],
   );
 
   const handleDelete = useCallback(() => {
@@ -560,7 +593,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
           {/* Message Area */}
           <div className="h-6 text-center">
-            {pinError ? (
+            {pinConfigError ? (
+              <p className="text-xs font-medium text-amber-400 animate-fade-in">
+                Server PIN not configured (set TMS_QUICK_PIN)
+              </p>
+            ) : pinError ? (
               <p className="text-xs font-medium text-red-400 animate-fade-in">
                 {t.pinGate.incorrectPin}
               </p>

@@ -10,7 +10,7 @@ interface ChangePinModalProps {
   open: boolean;
   onClose: () => void;
   onSuccess: (newPin: string) => void;
-  verifyCurrentPin: (pin: string) => boolean;
+  verifyCurrentPin: (pin: string) => Promise<boolean>;
 }
 
 export function ChangePinModal({
@@ -25,6 +25,7 @@ export function ChangePinModal({
   const [confirmPin, setConfirmPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
 
   const resetForm = () => {
     setCurrentPin('');
@@ -32,6 +33,7 @@ export function ChangePinModal({
     setConfirmPin('');
     setError(null);
     setIsSuccess(false);
+    setIsVerifying(false);
   };
 
   const handleClose = () => {
@@ -41,8 +43,9 @@ export function ChangePinModal({
 
   const sanitizeInput = (val: string) => val.replace(/\D/g, '').slice(0, 6);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isVerifying) return;
     setError(null);
 
     if (currentPin.length !== 6 || newPin.length !== 6 || confirmPin.length !== 6) {
@@ -50,13 +53,17 @@ export function ChangePinModal({
       return;
     }
 
-    if (!verifyCurrentPin(currentPin)) {
-      setError(t.security.currentPinWrong);
+    if (newPin !== confirmPin) {
+      setError(t.security.pinMismatch);
       return;
     }
 
-    if (newPin !== confirmPin) {
-      setError(t.security.pinMismatch);
+    setIsVerifying(true);
+    const isValid = await verifyCurrentPin(currentPin);
+    setIsVerifying(false);
+
+    if (!isValid) {
+      setError(t.security.currentPinWrong);
       return;
     }
 

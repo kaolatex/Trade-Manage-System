@@ -160,38 +160,42 @@ ALTER TABLE public.tms_active_positions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tms_trade_journal ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tms_bot_configs ENABLE ROW LEVEL SECURITY;
 
--- 1. Policies for public.tms_accounts:
+-- 1. Policies for public.tms_accounts (authenticated users & service_role ONLY — anon blocked):
 DROP POLICY IF EXISTS "Allow authenticated read accounts" ON public.tms_accounts;
 DROP POLICY IF EXISTS "Allow service_role manage accounts" ON public.tms_accounts;
 DROP POLICY IF EXISTS "Allow all manage accounts" ON public.tms_accounts;
-CREATE POLICY "Allow all manage accounts" ON public.tms_accounts
-    FOR ALL TO anon, authenticated, service_role
+DROP POLICY IF EXISTS "Authenticated manage accounts" ON public.tms_accounts;
+CREATE POLICY "Authenticated manage accounts" ON public.tms_accounts
+    FOR ALL TO authenticated, service_role
     USING (true)
     WITH CHECK (true);
 
--- 2. Policies for public.tms_active_positions:
+-- 2. Policies for public.tms_active_positions (authenticated users & service_role ONLY — anon blocked):
 DROP POLICY IF EXISTS "Allow authenticated read positions" ON public.tms_active_positions;
 DROP POLICY IF EXISTS "Allow service_role manage positions" ON public.tms_active_positions;
 DROP POLICY IF EXISTS "Allow all manage positions" ON public.tms_active_positions;
-CREATE POLICY "Allow all manage positions" ON public.tms_active_positions
-    FOR ALL TO anon, authenticated, service_role
+DROP POLICY IF EXISTS "Authenticated manage positions" ON public.tms_active_positions;
+CREATE POLICY "Authenticated manage positions" ON public.tms_active_positions
+    FOR ALL TO authenticated, service_role
     USING (true)
     WITH CHECK (true);
 
--- 3. Policies for public.tms_trade_journal:
+-- 3. Policies for public.tms_trade_journal (authenticated users & service_role ONLY — anon blocked):
 DROP POLICY IF EXISTS "Allow authenticated read journal" ON public.tms_trade_journal;
 DROP POLICY IF EXISTS "Allow authenticated update journal notes" ON public.tms_trade_journal;
 DROP POLICY IF EXISTS "Allow service_role manage journal" ON public.tms_trade_journal;
 DROP POLICY IF EXISTS "Allow all manage journal" ON public.tms_trade_journal;
-CREATE POLICY "Allow all manage journal" ON public.tms_trade_journal
-    FOR ALL TO anon, authenticated, service_role
+DROP POLICY IF EXISTS "Authenticated manage journal" ON public.tms_trade_journal;
+CREATE POLICY "Authenticated manage journal" ON public.tms_trade_journal
+    FOR ALL TO authenticated, service_role
     USING (true)
     WITH CHECK (true);
 
--- 4. Policies for public.tms_bot_configs:
+-- 4. Policies for public.tms_bot_configs (authenticated users & service_role ONLY — anon blocked):
 DROP POLICY IF EXISTS "Allow all manage bot configs" ON public.tms_bot_configs;
-CREATE POLICY "Allow all manage bot configs" ON public.tms_bot_configs
-    FOR ALL TO anon, authenticated, service_role
+DROP POLICY IF EXISTS "Authenticated manage bot configs" ON public.tms_bot_configs;
+CREATE POLICY "Authenticated manage bot configs" ON public.tms_bot_configs
+    FOR ALL TO authenticated, service_role
     USING (true)
     WITH CHECK (true);
 
@@ -228,14 +232,16 @@ ALTER TABLE public.tms_remote_commands ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tms_bot_logs ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Allow all manage remote commands" ON public.tms_remote_commands;
-CREATE POLICY "Allow all manage remote commands" ON public.tms_remote_commands
-    FOR ALL TO anon, authenticated, service_role
+DROP POLICY IF EXISTS "Authenticated manage remote commands" ON public.tms_remote_commands;
+CREATE POLICY "Authenticated manage remote commands" ON public.tms_remote_commands
+    FOR ALL TO authenticated, service_role
     USING (true)
     WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Allow all manage bot logs" ON public.tms_bot_logs;
-CREATE POLICY "Allow all manage bot logs" ON public.tms_bot_logs
-    FOR ALL TO anon, authenticated, service_role
+DROP POLICY IF EXISTS "Authenticated manage bot logs" ON public.tms_bot_logs;
+CREATE POLICY "Authenticated manage bot logs" ON public.tms_bot_logs
+    FOR ALL TO authenticated, service_role
     USING (true)
     WITH CHECK (true);
 
